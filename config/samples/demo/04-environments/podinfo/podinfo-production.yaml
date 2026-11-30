@@ -13,4 +13,5 @@ spec:
       name: podinfo-canary
   gate:
     autoPromote: true
+    soak: 10m
   maxHistory: 5

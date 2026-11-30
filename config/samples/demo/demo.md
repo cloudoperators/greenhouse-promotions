@@ -32,16 +32,16 @@ kubectl -n demo get plugins
 kubectl describe -n demo plugin podinfo-k8s-admin-f-eu-de-1
 ```
 
-## Apply Source for PodInfo
-
-```bash
-kubectl apply -k config/samples/demo/03-sources
-```
-
 ## Watch the revisions that were created
 
 ```bash
 kubectl -n demo get revisions -w
+```
+
+## Apply Source for PodInfo
+
+```bash
+kubectl apply -k config/samples/demo/03-sources
 ```
 
 ## Watch the helmreleases to show that the environment rollout is creating helmreleases
