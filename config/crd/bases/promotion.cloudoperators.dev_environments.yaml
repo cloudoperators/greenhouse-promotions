@@ -97,36 +97,10 @@ spec:
                     type: object
                 type: object
                 x-kubernetes-map-type: atomic
-              gate:
-                description: gate is the health gate that decides when the current
-                  Revision is Verified.
-                properties:
-                  autoPromote:
-                    default: true
-                    description: |-
-                      autoPromote, when false, holds before opening a Promotion until a human
-                      approves (annotation); the gate still runs after the move is applied.
-                    type: boolean
-                  soak:
-                    description: |-
-                      soak is how long the cohort must stay continuously healthy after converging
-                      before the Revision is marked Verified. A Go duration (e.g. "30m", "2h").
-                    pattern: ^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$
-                    type: string
-                required:
-                - soak
-                type: object
-              maxHistory:
-                default: 10
-                description: maxHistory is how many rollout history entries to retain
-                  (newest-first).
-                format: int32
-                minimum: 0
-                type: integer
-              source:
+              environment:
                 description: |-
-                  source selects which Revision this Environment should run. Exactly one of the
-                  nested fields must be set (one-of): requestFromSource (head of chain) or
+                  environment selects which Revision this Environment should run. Exactly one of
+                  the nested fields must be set (one-of): requestFromSource (head of chain) or
                   verifiedIn (downstream, gated behind an upstream Environment).
                 maxProperties: 1
                 minProperties: 1
@@ -154,8 +128,10 @@ spec:
                     type: object
                   verifiedIn:
                     description: |-
-                      verifiedIn gates this Environment behind an upstream Environment: it only runs
-                      a Revision once that upstream has marked it Verified. A single reference.
+                      verifiedIn gates this Environment behind an upstream Environment: it walks the
+                      upstream's verified Revisions in order (oldest-first), running each through its
+                      own gate before advancing — it never skips ahead to the upstream's newest
+                      verified Revision. A single reference.
                     properties:
                       name:
                         description: name of the referenced Environment.
@@ -165,6 +141,32 @@ spec:
                     - name
                     type: object
                 type: object
+              gate:
+                description: gate is the health gate that decides when the current
+                  Revision is Verified.
+                properties:
+                  autoPromote:
+                    default: true
+                    description: |-
+                      autoPromote, when false, holds before opening a Promotion until a human
+                      approves (annotation); the gate still runs after the move is applied.
+                    type: boolean
+                  soak:
+                    description: |-
+                      soak is how long the cohort must stay continuously healthy after converging
+                      before the Revision is marked Verified. A Go duration (e.g. "30m", "2h").
+                    pattern: ^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$
+                    type: string
+                required:
+                - soak
+                type: object
+              maxHistory:
+                default: 10
+                description: maxHistory is how many rollout history entries to retain
+                  (oldest-first).
+                format: int32
+                minimum: 0
+                type: integer
               sourceRef:
                 description: sourceRef points to the Source whose definition this
                   Environment rolls out.
@@ -178,8 +180,8 @@ spec:
                 type: object
             required:
             - clusterSelector
+            - environment
             - gate
-            - source
             - sourceRef
             type: object
           status:
@@ -189,7 +191,8 @@ spec:
                 description: |-
                   conditions represent the current state of the Environment resource.
                   Known types:
-                  - "Ready": the target cohort has converged onto currentRevision
+                  - "Ready": the cohort has converged onto currentRevision (Healthy) and passed
+                    the gate (Verified) — the roll-up of both
                   - "Healthy": the current cohort health (True/False/Unknown is the health signal)
                   - "Verified": the gate passed for currentRevision; verifiedRevision is set and a
                     downstream Environment may take it via verifiedIn
@@ -265,8 +268,9 @@ spec:
                 - name
                 type: object
               history:
-                description: history is the rollout history, newest-first, trimmed
-                  to spec.maxHistory.
+                description: |-
+                  history is the rollout history, oldest-first (newest last, mirroring the
+                  Source's status.revisions), trimmed to spec.maxHistory.
                 items:
                   description: |-
                     HistoryEntry is one rollout record, keyed on the Revision the Environment moved
@@ -280,6 +284,7 @@ spec:
                     result:
                       description: result is the outcome of this rollout.
                       enum:
+                      - InProgress
                       - Verified
                       - Superseded
                       - Failed

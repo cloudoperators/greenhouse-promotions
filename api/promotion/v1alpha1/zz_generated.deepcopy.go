@@ -155,7 +155,7 @@ func (in *EnvironmentSpec) DeepCopyInto(out *EnvironmentSpec) {
 	*out = *in
 	out.SourceRef = in.SourceRef
 	in.ClusterSelector.DeepCopyInto(&out.ClusterSelector)
-	in.Source.DeepCopyInto(&out.Source)
+	in.Environment.DeepCopyInto(&out.Environment)
 	out.Gate = in.Gate
 }
 

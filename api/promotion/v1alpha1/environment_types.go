@@ -24,10 +24,14 @@ import (
 )
 
 // HistoryResult is the outcome recorded for a rollout history entry.
-// +kubebuilder:validation:Enum=Verified;Superseded;Failed
+// +kubebuilder:validation:Enum=InProgress;Verified;Superseded;Failed
 type HistoryResult string
 
 const (
+	// HistoryResultInProgress means the Revision is the current target and is being
+	// rolled out / soaking; the entry is created when the Revision is adopted and
+	// resolved to a terminal outcome once the gate decides.
+	HistoryResultInProgress HistoryResult = "InProgress"
 	// HistoryResultVerified means the rollout passed the gate (healthy through soak).
 	// This is the automatic success outcome.
 	HistoryResultVerified HistoryResult = "Verified"
@@ -40,7 +44,8 @@ const (
 
 // Condition types reported on an Environment's status.conditions.
 const (
-	// ConditionReady is True once the target cohort has converged onto currentRevision.
+	// ConditionReady is True once the cohort has converged onto currentRevision
+	// (Healthy) AND passed the gate (Verified) — the roll-up of both.
 	ConditionReady = "Ready"
 	// ConditionHealthy reflects the current cohort health (True/False/Unknown).
 	ConditionHealthy = "Healthy"
@@ -60,17 +65,17 @@ type EnvironmentSpec struct {
 	// +required
 	ClusterSelector metav1.LabelSelector `json:"clusterSelector"`
 
-	// source selects which Revision this Environment should run. Exactly one of the
-	// nested fields must be set (one-of): requestFromSource (head of chain) or
+	// environment selects which Revision this Environment should run. Exactly one of
+	// the nested fields must be set (one-of): requestFromSource (head of chain) or
 	// verifiedIn (downstream, gated behind an upstream Environment).
 	// +required
-	Source EnvironmentSource `json:"source"`
+	Environment EnvironmentSource `json:"environment"`
 
 	// gate is the health gate that decides when the current Revision is Verified.
 	// +required
 	Gate Gate `json:"gate"`
 
-	// maxHistory is how many rollout history entries to retain (newest-first).
+	// maxHistory is how many rollout history entries to retain (oldest-first).
 	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:default=10
 	// +optional
@@ -86,8 +91,10 @@ type EnvironmentSource struct {
 	// +optional
 	RequestFromSource *RequestFromSource `json:"requestFromSource,omitempty"`
 
-	// verifiedIn gates this Environment behind an upstream Environment: it only runs
-	// a Revision once that upstream has marked it Verified. A single reference.
+	// verifiedIn gates this Environment behind an upstream Environment: it walks the
+	// upstream's verified Revisions in order (oldest-first), running each through its
+	// own gate before advancing — it never skips ahead to the upstream's newest
+	// verified Revision. A single reference.
 	// +optional
 	VerifiedIn *EnvironmentReference `json:"verifiedIn,omitempty"`
 }
@@ -163,14 +170,16 @@ type EnvironmentStatus struct {
 	// +optional
 	Targets EnvironmentTargets `json:"targets,omitzero"`
 
-	// history is the rollout history, newest-first, trimmed to spec.maxHistory.
+	// history is the rollout history, oldest-first (newest last, mirroring the
+	// Source's status.revisions), trimmed to spec.maxHistory.
 	// +listType=atomic
 	// +optional
 	History []HistoryEntry `json:"history,omitempty"`
 
 	// conditions represent the current state of the Environment resource.
 	// Known types:
-	// - "Ready": the target cohort has converged onto currentRevision
+	// - "Ready": the cohort has converged onto currentRevision (Healthy) and passed
+	//   the gate (Verified) — the roll-up of both
 	// - "Healthy": the current cohort health (True/False/Unknown is the health signal)
 	// - "Verified": the gate passed for currentRevision; verifiedRevision is set and a
 	//   downstream Environment may take it via verifiedIn
