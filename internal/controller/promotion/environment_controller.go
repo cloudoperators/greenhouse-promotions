@@ -19,6 +19,7 @@ package promotion
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -553,8 +554,7 @@ func currentIsVerified(env *promotionv1alpha1.Environment) bool {
 // entry's enteredAt), the per-Revision soak anchor. Falls back to now when no entry
 // exists (e.g. maxHistory=0), restarting the soak rather than crediting stale time.
 func enteredAt(env *promotionv1alpha1.Environment, name string) time.Time {
-	for i := len(env.Status.History) - 1; i >= 0; i-- {
-		e := env.Status.History[i]
+	for _, e := range slices.Backward(env.Status.History) {
 		if e.Revision != nil && e.Revision.Name == name {
 			return e.EnteredAt.Time
 		}
