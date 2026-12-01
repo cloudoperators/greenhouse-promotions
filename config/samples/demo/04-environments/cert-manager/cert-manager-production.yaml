@@ -13,4 +13,5 @@ spec:
       name: cert-manager-canary
   gate:
     autoPromote: true
+    soak: 10m
   maxHistory: 5

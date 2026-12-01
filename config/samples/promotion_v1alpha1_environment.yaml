@@ -4,16 +4,41 @@ metadata:
   labels:
     app.kubernetes.io/name: greenhouse-promotions
     app.kubernetes.io/managed-by: kustomize
-  name: environment-sample
+  name: cert-manager-canary
 spec:
   sourceRef:
     name: cert-manager
   clusterSelector:
     matchLabels:
       environment: canary
-  source:
-    newestFromSource: {}
+      cluster-type: k8s-admin
+  environment:
+    requestFromSource:
+      strategy: Sequential
   gate:
-    soak: 30m
+    soak: 1m
+    autoPromote: true
+  maxHistory: 10
+
+---
+apiVersion: promotion.cloudoperators.dev/v1alpha1
+kind: Environment
+metadata:
+  labels:
+    app.kubernetes.io/name: greenhouse-promotions
+    app.kubernetes.io/managed-by: kustomize
+  name: cert-manager-production
+spec:
+  sourceRef:
+    name: cert-manager
+  clusterSelector:
+    matchLabels:
+      environment: production
+      cluster-type: k8s-admin
+  environment:
+    verifiedIn:
+      name: cert-manager-canary
+  gate:
+    soak: 5m
     autoPromote: true
   maxHistory: 10
