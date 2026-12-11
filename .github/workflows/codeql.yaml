@@ -1,0 +1,27 @@
+name: CodeQL
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: '00 07 * * 1'
+
+jobs:
+  codeql:
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+    uses: cloudoperators/common/.github/workflows/shared-codeql.yaml@f87e1e6b7889707a9c10d1a8a9f9f481eb311c06 # main
+    with:
+      runs-on: "['ubuntu-latest']"
+      language: "['go']"
+      go-check: true
+      go-version: "['1.27']"
+      node-check: false
+      autobuild: false
+      build_query: "make build"
